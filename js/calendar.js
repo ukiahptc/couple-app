@@ -81,6 +81,16 @@ function annsForRange(rows, from, to) {
   return out;
 }
 
+// 일정 불러오기. 장소 칸(017_event_place.sql)이 아직 없으면 장소 없이 읽는다.
+let placeCol;   // true: 장소 칸 있음, false: 없음
+async function loadEvents() {
+  const run = () => withPhotos('events', extra => sb.from('events').select('id, owner_id, title, start_date, start_time, end_date, end_time, repeat_rule, memo' + (placeCol === false ? '' : ', place') + extra));
+  let r = await run();
+  if (r.error && /place/.test(r.error.message || '')) { placeCol = false; r = await run(); }
+  else if (!r.error) placeCol = placeCol !== false;
+  return r;
+}
+
 async function renderCalendar() {
   const t = today0();
   if (cal.y === null) { cal.y = t.getFullYear(); cal.m = t.getMonth(); cal.sel = toISO(t); }
@@ -88,7 +98,7 @@ async function renderCalendar() {
   view.innerHTML = '<div class="spinner" role="status" aria-label="불러오는 중"></div>';
 
   const [ev, an] = await Promise.all([
-    withPhotos('events', extra => sb.from('events').select('id, owner_id, title, start_date, start_time, end_date, end_time, repeat_rule, memo' + extra)),
+    loadEvents(),
     sb.from('anniversaries').select('title, date, repeat_yearly'),
   ]);
   if (location.hash !== '#/calendar') return;
@@ -140,7 +150,7 @@ function drawCalendar() {
       <button class="evcard ${x.key}" data-i="${i}">
         <span class="evtime">${x.kind === 'ann' ? '기념일' : x.time
           ? `${fmtTime(x.time)}${x.ev.end_time ? `<small>~ ${fmtTime(x.ev.end_time.slice(0, 5))}</small>` : ''}` : '하루 종일'}</span>
-        <span class="evtitle">${esc(x.title)}<small class="evwho"><i class="odot ${x.key}"></i>${esc(names[x.key] || '')}</small></span>
+        <span class="evtitle">${esc(x.title)}<small class="evwho"><i class="odot ${x.key}"></i>${esc(names[x.key] || '')}${x.ev?.place ? ` · 📍 ${esc(x.ev.place)}` : ''}</small></span>
         ${x.ev?.photos?.length ? `<span class="evphoto" data-p="${esc(x.ev.photos[0])}" aria-label="사진 ${x.ev.photos.length}장"></span>` : ''}
       </button>`).join('')
       : '<div class="blank">이날은 일정이 없어요</div>'}`;
@@ -188,6 +198,8 @@ function openEventSheet(ev) {
         <input type="time" name="st" value="${v.start_time}" aria-label="시작 시간"></span></div>
       <div class="rowline">종료<span><input type="date" name="ed" value="${v.end_date}" aria-label="종료 날짜" required>
         <input type="time" name="et" value="${v.end_time}" aria-label="종료 시간"></span></div>
+      <div class="rowline placeline">장소<span><input name="place" maxlength="80" placeholder="어디에서?" value="${esc(v.place || '')}" aria-label="장소">
+        <a id="shMap" class="maplink" target="_blank" rel="noopener" hidden>지도</a></span></div>
       <label class="rowline">반복<select name="repeat">${Object.entries(REPEAT_LABEL).map(([k, l]) =>
         `<option value="${k}" ${v.repeat_rule === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <textarea name="memo" maxlength="500" placeholder="메모" aria-label="메모" rows="4">${esc(v.memo || '')}</textarea>
@@ -214,6 +226,27 @@ function openEventSheet(ev) {
   form.allday.onchange = syncAllDay; syncAllDay();
   // 시작 날짜를 종료보다 뒤로 옮기면 종료도 따라간다
   form.sd.onchange = () => { if (form.ed.value < form.sd.value) form.ed.value = form.sd.value; };
+  // 시작 시간을 바꾸면 종료 시간이 같은 간격(처음엔 1시간)만큼 뒤로 따라간다. 자정을 넘기면 종료 날짜도 다음 날로 넘어간다.
+  const mins = t => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+  const gapNow = () => {
+    const a = mins(form.st.value), b = mins(form.et.value);
+    if (a === null || b === null) return 60;
+    const g = (parseDate(form.ed.value) - parseDate(form.sd.value)) / 60000 + b - a;
+    return g > 0 ? g : 60;
+  };
+  let gap = gapNow();
+  form.st.onchange = () => {
+    const a = mins(form.st.value);
+    if (a === null) return;
+    const end = a + gap, d = parseDate(form.sd.value);
+    d.setDate(d.getDate() + Math.floor(end / 1440));
+    form.ed.value = toISO(d);
+    form.et.value = `${String(Math.floor(end % 1440 / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+  };
+  form.et.onchange = form.ed.onchange = () => { gap = gapNow(); };
+  // 장소를 적으면 지도 검색으로 가는 링크가 보인다
+  const syncMap = () => { const q = form.place.value.trim(), a = sheet.querySelector('#shMap'); a.hidden = !q; a.href = 'https://map.naver.com/p/search/' + encodeURIComponent(q); };
+  form.place.oninput = syncMap; syncMap();
 
   sheet.querySelector('#shClose').onclick = close;
   sheet.onclick = e => { if (e.target === sheet) close(); };
@@ -228,6 +261,9 @@ function openEventSheet(ev) {
       end_date: form.ed.value, end_time: on ? null : (form.et.value || null),
       repeat_rule: form.repeat.value, memo: form.memo.value.trim() || null,
     };
+    const place = form.place.value.trim();
+    if (placeCol !== false) row.place = place || null;
+    else if (place) { msg.textContent = '장소를 저장하려면 Supabase에서 017_event_place.sql을 한 번 실행해 주세요.'; return; }
     if (!row.title) { msg.textContent = '제목을 입력해 주세요.'; return; }
     if (!on && !row.start_time) { msg.textContent = '시작 시간을 넣거나 하루 종일을 켜 주세요.'; return; }
     if (row.end_date < row.start_date || (row.end_date === row.start_date && row.end_time && row.end_time < row.start_time)) {
@@ -243,7 +279,7 @@ function openEventSheet(ev) {
       btn.disabled = false; msg.className = 'msg'; msg.textContent = photoErr(err); return;
     }
     if (picker) picker.finish();
-    if (!ev) notifyPartner('일정을 추가했어요', `${row.start_date.slice(5).replace('-', '월 ')}일 · ${row.title}`, '#/calendar');
+    if (!ev) notifyPartner('일정을 추가했어요', `${row.start_date.slice(5).replace('-', '월 ')}일 · ${row.title}${place ? ' · ' + place : ''}`, '#/calendar');
     cal.sel = row.start_date;
     const d = parseDate(cal.sel); cal.y = d.getFullYear(); cal.m = d.getMonth();
     close(); renderCalendar();
