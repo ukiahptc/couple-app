@@ -93,7 +93,7 @@ function renderHome() {
   growPoints().then(g => mountPet(document.getElementById('hgrow'), g));
   Promise.all([
     sb.from('anniversaries').select('title, date, repeat_yearly'),
-    sb.from('events').select('owner_id, title, start_date, start_time, end_date, repeat_rule'),
+    sb.from('events').select('owner_id, title, start_date, start_time, end_date, repeat_rule, repeat_until, skip_dates'),
     sb.from('album_photos').select('thumb, caption, taken_date').order('taken_date', { ascending: false }).order('created_at', { ascending: false }).limit(1),
   ]).then(async ([an, ev, al]) => {
     const album = al.data || [];

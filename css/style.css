@@ -975,3 +975,14 @@ body.hastabs main:has(.bottombar) { padding-bottom: calc(env(safe-area-inset-bot
 .placeline span { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; min-width: 0; }
 .placeline input { flex: 1; min-width: 0; text-align: right; }
 .maplink { flex: none; padding: 4px 10px; font-size: 13px; color: var(--ink); text-decoration: none; background: #fff; border: 1.5px solid var(--ink); border-radius: 999px; }
+
+/* 반복 일정: 어디까지 고칠지·지울지 고르는 창 */
+.sheet.scope { z-index: 60; align-items: center; justify-content: center; padding: var(--space-lg); }
+.scopebody { width: 100%; max-width: 340px; padding: var(--space-lg) var(--space-lg) var(--space-sm); background: var(--memo, var(--color-card)); color: var(--ink, var(--color-foreground)); border: 1.5px solid var(--ink, var(--color-border)); border-radius: 6px; box-shadow: 3px 4px 0 rgba(0, 0, 0, .12); animation: sheetup .2s ease-out; }
+.scopebody b { display: block; margin-bottom: var(--space-md); font-size: 18px; text-align: center; }
+.scopebtn { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); width: 100%; min-height: 52px; margin-bottom: var(--space-sm); padding: 10px 14px; background: #fff; color: inherit; border: 1.5px solid var(--ink, var(--color-border)); border-radius: 12px; font: inherit; font-size: 17px; text-align: left; }
+.scopebtn small { font-size: 13px; color: var(--ink-soft, var(--color-muted-foreground)); }
+.scopebtn.danger { color: var(--color-destructive); }
+.scopebtn:active { opacity: .8; }
+.scopebody .link { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .scopebody { animation: none; } }
