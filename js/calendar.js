@@ -27,6 +27,10 @@ function ownerNames() {
 function startsOn(ev, base) {
   const start = parseDate(ev.start_date);
   if (base < start) return false;
+  if (ev.repeat_rule !== 'none') {
+    if (ev.repeat_until && base > parseDate(ev.repeat_until)) return false;   // 반복이 끝난 뒤
+    if (ev.skip_dates?.length && ev.skip_dates.includes(toISO(base))) return false;   // 그날만 뺀 날
+  }
   switch (ev.repeat_rule) {
     case 'weekly':  return diffDays(base, start) % 7 === 0;
     case 'monthly': return base.getDate() === start.getDate();
@@ -35,20 +39,25 @@ function startsOn(ev, base) {
   }
 }
 
-// 이 일정이 date 날짜에 걸쳐 있는지 (여러 날 일정이면 기간 안의 모든 날)
-function occursOn(ev, date) {
+// 이 일정이 date 날짜에 걸쳐 있으면 그 회차가 시작하는 날짜('YYYY-MM-DD')를, 아니면 null 을 돌려준다
+// (여러 날 일정이면 기간 안의 모든 날이 해당된다)
+function occStart(ev, date) {
   const span = Math.min(diffDays(parseDate(ev.end_date), parseDate(ev.start_date)), 60);
   for (let k = 0; k <= span; k++) {
     const base = new Date(date); base.setDate(base.getDate() - k);
-    if (startsOn(ev, base)) return true;
+    if (startsOn(ev, base)) return toISO(base);
   }
-  return false;
+  return null;
 }
 
 // 그날 보여 줄 것들: 일정 + 기념일. 시간 순으로 정렬한다.
 function itemsOn(date, events, anns, filter) {
-  const list = events.filter(ev => (!filter || filter[ownerKey(ev.owner_id)]) && occursOn(ev, date))
-    .map(ev => ({ kind: 'event', key: ownerKey(ev.owner_id), title: ev.title, time: ev.start_time?.slice(0, 5) || '', ev }));
+  const list = [];
+  for (const ev of events) {
+    if (filter && !filter[ownerKey(ev.owner_id)]) continue;
+    const occ = occStart(ev, date);
+    if (occ) list.push({ kind: 'event', key: ownerKey(ev.owner_id), title: ev.title, time: ev.start_time?.slice(0, 5) || '', ev, occ });
+  }
   if (!filter || filter.us) {
     for (const a of anns) if (a.date.getTime() === date.getTime()) list.push({ kind: 'ann', key: 'us', title: a.title, time: '' });
   }
@@ -84,7 +93,7 @@ function annsForRange(rows, from, to) {
 // 일정 불러오기. 장소 칸(017_event_place.sql)이 아직 없으면 장소 없이 읽는다.
 let placeCol;   // true: 장소 칸 있음, false: 없음
 async function loadEvents() {
-  const run = () => withPhotos('events', extra => sb.from('events').select('id, owner_id, title, start_date, start_time, end_date, end_time, repeat_rule, memo' + (placeCol === false ? '' : ', place') + extra));
+  const run = () => withPhotos('events', extra => sb.from('events').select('id, owner_id, title, start_date, start_time, end_date, end_time, repeat_rule, repeat_until, skip_dates, memo' + (placeCol === false ? '' : ', place') + extra));
   let r = await run();
   if (r.error && /place/.test(r.error.message || '')) { placeCol = false; r = await run(); }
   else if (!r.error) placeCol = placeCol !== false;
@@ -169,14 +178,47 @@ function drawCalendar() {
   if (thumbs.length) photoUrls(thumbs.map(s => s.dataset.p)).then(u => thumbs.forEach(s => { if (u[s.dataset.p]) s.innerHTML = `<img src="${esc(u[s.dataset.p])}" alt="">`; }));
   view.querySelectorAll('.evcard').forEach(b => { b.onclick = () => {
     const x = selItems[Number(b.dataset.i)];
-    if (x.kind === 'ann') location.hash = '#/dday'; else openEventSheet(x.ev);
+    if (x.kind === 'ann') location.hash = '#/dday'; else openEventSheet(x.ev, x.occ);
   }; });
 }
 
+// 날짜 글자('YYYY-MM-DD')를 n일 옮긴다
+function shiftISO(iso, n) { const d = parseDate(iso); d.setDate(d.getDate() + n); return toISO(d); }
+
+// 반복 일정을 고치거나 지울 때 어디까지 적용할지 묻는다. 'one' | 'after' | 'all' 또는 취소하면 null.
+function askScope(title, keys, danger) {
+  const LABEL = { one: ['이 날짜만', '고른 날 하루만'], after: ['이 일정과 그 뒤', '고른 날부터 이후 전부'], all: ['반복 일정 전체', '지난 날짜까지 모두'] };
+  return new Promise(done => {
+    const box = document.createElement('div');
+    box.className = 'sheet scope';
+    box.innerHTML = `
+      <div class="scopebody" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <b>${esc(title)}</b>
+        ${keys.map(k => `<button type="button" class="scopebtn ${danger ? 'danger' : ''}" data-k="${k}">${LABEL[k][0]}<small>${LABEL[k][1]}</small></button>`).join('')}
+        <button type="button" class="link" data-k="">취소</button>
+      </div>`;
+    document.body.appendChild(box);
+    const end = k => { box.remove(); done(k || null); };
+    box.onclick = e => { if (e.target === box) end(null); };
+    box.querySelectorAll('[data-k]').forEach(b => { b.onclick = () => end(b.dataset.k); });
+    box.querySelector('[data-k]').focus();
+  });
+}
+
+// 지워도 되는 사진만 고른다: 반복 일정을 나누면 두 일정이 같은 사진을 가리킬 수 있다
+function unsharedPhotos(paths, ...ids) {
+  const used = new Set(cal.events.filter(e => !ids.includes(e.id)).flatMap(e => e.photos || []));
+  return paths.filter(p => !used.has(p));
+}
+
 // ───────── 일정 추가 / 수정 화면 (아래에서 올라오는 시트) ─────────
-function openEventSheet(ev) {
+// occ: 반복 일정에서 누른 회차의 시작 날짜. 화면에는 그 회차의 날짜를 보여 준다.
+function openEventSheet(ev, occ) {
   const names = ownerNames();
-  const v = ev ? { ...ev, start_time: ev.start_time?.slice(0, 5) || '', end_time: ev.end_time?.slice(0, 5) || '' }
+  const repeating = !!ev && ev.repeat_rule !== 'none';
+  occ = repeating ? (occ || ev.start_date) : null;
+  const span0 = ev ? diffDays(parseDate(ev.end_date), parseDate(ev.start_date)) : 0;
+  const v = ev ? { ...ev, ...(repeating ? { start_date: occ, end_date: shiftISO(occ, span0) } : {}), start_time: ev.start_time?.slice(0, 5) || '', end_time: ev.end_time?.slice(0, 5) || '' }
     : { owner_id: state.user.id, title: '', start_date: cal.sel, start_time: '09:00', end_date: cal.sel, end_time: '10:00', repeat_rule: 'none', memo: '' };
   let owner = ev ? ownerKey(ev.owner_id) : 'me';
   const allDay = ev ? !ev.start_time : false;
@@ -269,16 +311,49 @@ function openEventSheet(ev) {
     if (row.end_date < row.start_date || (row.end_date === row.start_date && row.end_time && row.end_time < row.start_time)) {
       msg.textContent = '종료가 시작보다 빠릅니다.'; return;
     }
+    // 반복 일정이면 어디까지 고칠지 먼저 묻는다. 반복 주기를 바꿨다면 '이 날짜만'은 뜻이 맞지 않아 뺀다.
+    let scope = 'all';
+    const ruleChanged = repeating && row.repeat_rule !== ev.repeat_rule;
+    if (repeating) {
+      scope = await askScope('반복 일정, 어디까지 고칠까요?', ruleChanged ? ['after', 'all'] : ['one', 'after', 'all']);
+      if (!scope) return;
+      if (scope === 'after' && occ === ev.start_date) scope = 'all';   // 첫 회차부터면 전체와 같다
+    }
     const btn = form.querySelector('.ok'); btn.disabled = true;
     try {
       if (picker) row.photos = await picker.upload('calendar', (i, n) => { msg.className = 'msg ok'; msg.textContent = `사진 올리는 중 (${i}/${n})`; });
-      const { error } = ev ? await sb.from('events').update(row).eq('id', ev.id) : await sb.from('events').insert(row);
-      if (error) throw error;
+      const save = async q => { const { data, error } = await q; if (error) throw error; return data; };
+      if (!ev) await save(sb.from('events').insert(row));
+      else if (!repeating) await save(sb.from('events').update(row).eq('id', ev.id));
+      else {
+        const delta = diffDays(parseDate(row.start_date), parseDate(occ));   // 날짜를 며칠 옮겼는지
+        const span = diffDays(parseDate(row.end_date), parseDate(row.start_date));
+        const skips = ev.skip_dates || [];
+        if (scope === 'all') {
+          // 전체: 반복이 시작한 날을 기준으로 같은 만큼 옮긴다. 반복을 끄면 화면에 적힌 날짜 하루만 남는다.
+          const one = row.repeat_rule === 'none';
+          const start = one ? row.start_date : shiftISO(ev.start_date, delta);
+          await save(sb.from('events').update({ ...row, start_date: start, end_date: shiftISO(start, span),
+            repeat_until: one || !ev.repeat_until ? null : shiftISO(ev.repeat_until, delta),
+            skip_dates: one || ruleChanged ? [] : skips.map(d => shiftISO(d, delta)) }).eq('id', ev.id));
+        } else {
+          // 이 날짜만 / 이 일정과 그 뒤: 고친 내용으로 새 일정을 만들고, 원래 반복에서는 그만큼을 뺀다
+          const fresh = scope === 'one' ? { ...row, repeat_rule: 'none' }
+            : { ...row, repeat_until: ev.repeat_until ? shiftISO(ev.repeat_until, delta) : null,
+                skip_dates: ruleChanged ? [] : skips.filter(d => d > occ).map(d => shiftISO(d, delta)) };
+          const made = await save(sb.from('events').insert(fresh).select('id'));
+          try {
+            await save(sb.from('events').update(scope === 'one' ? { skip_dates: [...skips, occ] } : { repeat_until: shiftISO(occ, -1) }).eq('id', ev.id));
+          } catch (err) { await sb.from('events').delete().eq('id', made[0].id); throw err; }
+        }
+      }
     } catch (err) {
       if (picker) await picker.undo();
       btn.disabled = false; msg.className = 'msg'; msg.textContent = photoErr(err); return;
     }
-    if (picker) picker.finish();
+    // 뺀 사진은 다른 일정이 쓰지 않을 때만 저장소에서 지운다 (나뉜 반복 일정은 사진을 같이 쓴다)
+    if (picker && !ev) picker.finish();
+    else if (picker && scope === 'all') removePhotos(unsharedPhotos((ev.photos || []).filter(p => !row.photos.includes(p)), ev.id)).catch(() => {});
     if (!ev) notifyPartner('일정을 추가했어요', `${row.start_date.slice(5).replace('-', '월 ')}일 · ${row.title}${place ? ' · ' + place : ''}`, '#/calendar');
     cal.sel = row.start_date;
     const d = parseDate(cal.sel); cal.y = d.getFullYear(); cal.m = d.getMonth();
@@ -287,10 +362,19 @@ function openEventSheet(ev) {
 
   const del = sheet.querySelector('#shDel');
   if (del) del.onclick = async () => {
-    if (!confirm(ev.repeat_rule !== 'none' ? '반복되는 일정 전체가 삭제됩니다. 삭제할까요?' : `'${ev.title}' 일정을 삭제할까요?`)) return;
-    const { error } = await sb.from('events').delete().eq('id', ev.id);
+    let scope = 'all';
+    if (repeating) {
+      scope = await askScope('반복 일정, 어디까지 지울까요?', ['one', 'after', 'all'], true);
+      if (!scope) return;
+      if (scope === 'after' && occ === ev.start_date) scope = 'all';   // 첫 회차부터면 전체와 같다
+    } else if (!confirm(`'${ev.title}' 일정을 삭제할까요?`)) return;
+    // 이 날짜만: 그날을 건너뛸 날로 적는다 / 그 뒤: 반복을 전날에서 끝낸다 / 전체: 일정을 지운다
+    const q = sb.from('events');
+    const { error } = await (scope === 'one' ? q.update({ skip_dates: [...(ev.skip_dates || []), occ] }).eq('id', ev.id)
+      : scope === 'after' ? q.update({ repeat_until: shiftISO(occ, -1) }).eq('id', ev.id)
+      : q.delete().eq('id', ev.id));
     if (error) { msg.textContent = koError(error); return; }
-    removePhotos(ev.photos || []).catch(() => {});
+    if (scope === 'all') removePhotos(unsharedPhotos(ev.photos || [], ev.id)).catch(() => {});
     close(); renderCalendar();
   };
   form.title.focus();
