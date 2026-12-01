@@ -41,7 +41,7 @@ const widget = (page, shade, body) => `
 function renderHome() {
   const me = state.members.find(m => m.user_id === state.user.id);
   const partner = state.members.find(m => m.user_id !== state.user.id);
-  setHeader(partner ? `${me?.nickname} ♡ ${partner.nickname}` : (me?.nickname || '우리'), { gear: true });
+  setHeader(homeTitle(), { gear: true });
   const P = id => PAGES.find(p => p.id === id);
   const sd = state.couple.start_date, t = today0();
 

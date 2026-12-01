@@ -975,3 +975,13 @@ body.hastabs main:has(.bottombar) { padding-bottom: calc(env(safe-area-inset-bot
 .placeline span { display: flex; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; min-width: 0; }
 .placeline input { flex: 1; min-width: 0; text-align: right; }
 .maplink { flex: none; padding: 4px 10px; font-size: 13px; color: var(--ink); text-decoration: none; background: #fff; border: 1.5px solid var(--ink); border-radius: 999px; }
+
+/* 설정의 앱 이름 칸 */
+.namerow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.namerow input { flex: 1 1 140px; min-width: 0; min-height: 40px; padding: 7px 12px; font: inherit; font-size: 16px; color: var(--ink); background: #fff; border: 1.5px solid var(--ink); border-radius: 10px 14px 10px 12px; -webkit-appearance: none; appearance: none; }
+.namerow input:focus { outline: 3px solid var(--color-ring); outline-offset: -1px; }
+.namerow button.txt { padding: 7px 12px; font: inherit; font-size: 14px; color: inherit; background: #fff; border: 1.5px solid var(--ink); border-radius: 999px; cursor: pointer; }
+.namemsg { margin: 6px 0 0; font-size: 13px; color: #15803d; }
+.namemsg:empty { display: none; }
+.namemsg.bad { color: var(--color-destructive); }
+.namehelp { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: var(--color-muted-foreground); }

@@ -125,10 +125,48 @@ async function renderFaithHub() {
   if (location.hash === '#/faith') draw(asked, read, thanked);
 }
 
-const BRAND = `
+// ───────── 앱 이름 ─────────
+// 둘이 정한 앱 이름. 커플 정보(couples.app_name)에 저장해 두 사람에게 똑같이 보인다.
+// 이 휴대폰에도 적어 두어, 로그인 화면이나 인터넷이 느릴 때도 바로 그 이름이 보이게 한다.
+const APP_NAME_DEFAULT = '우리', APP_NAME_MAX = 12;
+const cleanAppName = s => [...String(s ?? '').replace(/\s+/g, ' ').trim()].slice(0, APP_NAME_MAX).join('');
+let appNameCustom = '';
+try { appNameCustom = cleanAppName(localStorage.getItem('appName')); } catch (e) { /* 저장 공간을 못 쓰는 경우는 넘어간다 */ }
+const appName = () => appNameCustom || APP_NAME_DEFAULT;
+// 홈 화면 맨 위 제목: 앱 이름을 정했으면 그 이름, 아니면 두 사람 닉네임
+function homeTitle() {
+  if (appNameCustom) return appNameCustom;
+  const me = state.members.find(m => m.user_id === state.user.id);
+  const partner = state.members.find(m => m.user_id !== state.user.id);
+  return partner ? `${me?.nickname} ♡ ${partner.nickname}` : (me?.nickname || APP_NAME_DEFAULT);
+}
+function applyAppName(name) {
+  appNameCustom = cleanAppName(name);
+  try { if (appNameCustom) localStorage.setItem('appName', appNameCustom); else localStorage.removeItem('appName'); } catch (e) { /* 저장 공간을 못 쓰는 경우는 넘어간다 */ }
+  document.title = appName();
+  // 아이폰 '홈 화면에 추가' 때 이름 칸에 미리 채워지는 값
+  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', appName());
+  const onHome = state.couple && !PAGES.some(p => p.id === location.hash.replace('#/', '').split('/')[0]);
+  if (onHome) title.textContent = homeTitle();
+}
+// 서버에 저장된 이름을 가져온다. (상대방이 바꿨을 수 있다) DB 설정 전이면 조용히 넘어간다.
+async function loadAppName() {
+  if (!state.couple) return;
+  const r = await sb.from('couples').select('app_name').eq('id', state.couple.id).maybeSingle().then(x => x, () => ({ error: true }));
+  if (!r.error && r.data && cleanAppName(r.data.app_name) !== appNameCustom) applyAppName(r.data.app_name);
+}
+async function saveAppName(name) {
+  const v = cleanAppName(name);
+  const { error } = await sb.from('couples').update({ app_name: v || null }).eq('id', state.couple.id).then(x => x, e => ({ error: e }));
+  if (error) throw error;
+  applyAppName(v);
+}
+applyAppName(appNameCustom);
+
+const brand = () => `
   <div class="brand">
     <div class="logo">${icon('heart')}</div>
-    <div class="word">우리</div>
+    <div class="word">${esc(appName())}</div>
     <p>둘만의 일정과 기록을 한곳에</p>
   </div>`;
 
@@ -149,9 +187,9 @@ function koError(err) {
 // ───────── 화면: 로그인 / 회원가입 ─────────
 function renderAuth(mode = 'login') {
   const isLogin = mode === 'login';
-  setHeader('우리'); setTabs(null);
+  setHeader(appName()); setTabs(null);
   view.innerHTML = `
-    ${BRAND}
+    ${brand()}
     <form class="card form" id="authForm">
       <h2>${isLogin ? '로그인' : '회원가입'}</h2>
       <label>이메일<input type="email" name="email" inputmode="email" autocomplete="email" autocapitalize="none" required></label>
@@ -241,6 +279,11 @@ function renderSettings() {
       <li class="drow"><div class="dmain"><div class="d">내 닉네임</div><div class="t">${esc(me?.nickname)}</div></div></li>
       <li class="drow"><div class="dmain"><div class="d">상대방</div><div class="t">${partner ? esc(partner.nickname) : '아직 연결되지 않았어요'}</div></div></li>
       <li class="drow"><div class="dmain"><div class="d">초대 코드</div><div class="t">${esc(state.couple.invite_code)}</div></div></li>
+      <li class="drow"><div class="dmain"><div class="d">앱 이름 <small>(두 사람 모두에게 적용)</small></div>
+        <form class="namerow" id="nameForm"><input id="appNameInput" maxlength="${APP_NAME_MAX}" value="${esc(appNameCustom)}" placeholder="${APP_NAME_DEFAULT}" aria-label="앱 이름" autocomplete="off" enterkeyhint="done">
+          <button class="txt" type="submit">저장</button>${appNameCustom ? '<button class="txt" type="button" id="nameReset">기본 이름으로</button>' : ''}</form>
+        <p class="namemsg" id="nameMsg" role="status"></p>
+        <p class="namehelp">홈 화면 아이콘 아래 이름은 여기서 바뀌지 않아요. 아이폰은 Safari에서 공유 버튼 → '홈 화면에 추가'를 누를 때 이름 칸을 직접 고칠 수 있어요. 이미 추가했다면 아이콘을 지우고 다시 추가해 주세요.</p></div></li>
       <li class="drow"><div class="dmain"><div class="d">로그인 계정</div><div class="t">${esc(state.user.email)}</div></div></li>
       ${[['paper', '바탕 색 (격자무늬)', paperColor(), '--paper'], ['memo', '메모지 색', memoColor(), '--memo'], ['theme', '강조 색', themeColor(), '--theme']].map(([k, name, cur, v]) => `
       <li class="drow"><div class="dmain"><div class="d">${name} <small>(이 휴대폰에만 적용)</small></div>
@@ -250,6 +293,16 @@ function renderSettings() {
     </ul>
     <button class="btn ghost add" id="logoutBtn">로그아웃</button>`;
   document.getElementById('logoutBtn').onclick = logout;
+  const nameMsg = document.getElementById('nameMsg');
+  const setName = async v => {
+    nameMsg.className = 'namemsg'; nameMsg.textContent = '저장하는 중…';
+    try { await saveAppName(v); } catch (err) { nameMsg.className = 'namemsg bad'; nameMsg.textContent = koError(err); return; }
+    renderSettings();
+    document.getElementById('nameMsg').textContent = appNameCustom ? `'${appNameCustom}'(으)로 바꿨어요.` : '기본 이름으로 돌아왔어요.';
+  };
+  document.getElementById('nameForm').onsubmit = e => { e.preventDefault(); setName(document.getElementById('appNameInput').value); };
+  const nameReset = document.getElementById('nameReset');
+  if (nameReset) nameReset.onclick = () => setName('');
   drawPushRow(document.getElementById('pushRow'));
   const colorSet = { paper: [paperColor, setPaper, PAPER_DEFAULT], memo: [memoColor, setMemo, MEMO_DEFAULT], theme: [themeColor, setTheme, THEME_DEFAULT] };
   view.querySelectorAll('[data-pick]').forEach(b => { const [get, set, def] = colorSet[b.dataset.pick]; b.onclick = () => openColorPicker({ value: get() || def, onDone: c => { set(c); renderSettings(); } }); });
@@ -257,7 +310,7 @@ function renderSettings() {
 }
 
 function renderMessage(text) {
-  setHeader('우리'); setTabs(null);
+  setHeader(appName()); setTabs(null);
   view.innerHTML = `<div class="empty"><p>${esc(text)}</p>
     <button class="btn ghost" id="retryBtn">다시 시도</button></div>`;
   document.getElementById('retryBtn').onclick = start;
@@ -300,6 +353,7 @@ async function start() {
   state.members = members;
   state.couple = couple;
   route();
+  loadAppName();
 }
 
 async function logout() {
@@ -329,6 +383,8 @@ const syncOnline = () => { offlineBar.hidden = navigator.onLine; };
 window.addEventListener('offline', syncOnline);
 window.addEventListener('online', () => { syncOnline(); if (state.user && !document.querySelector('.sheet')) route(); });
 syncOnline();
+// 앱으로 돌아오면 상대방이 바꾼 앱 이름을 다시 확인한다
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAppName(); });
 start();
 
 // 서비스 워커 등록: 오프라인에서도 앱 껍데기가 열리게 한다.
