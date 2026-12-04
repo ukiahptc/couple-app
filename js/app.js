@@ -407,3 +407,6 @@ if ('serviceWorker' in navigator) {
 
 // 아래 탭의 아이콘을 직접 그린 그림으로 바꾼다
 document.querySelectorAll('#tabbar a b').forEach((b, i) => { b.innerHTML = cuteIcon(['home', 'us', 'faith'][i]) || b.innerHTML; });
+
+// 앱으로 돌아오면 종 버튼의 새 알림 숫자를 다시 센다
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.getElementById('bellBtn').hidden) refreshBell(); });

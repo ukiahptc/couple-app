@@ -22,7 +22,8 @@ Deno.serve(async req => {
     const { data: { user } } = await admin.auth.getUser(token);
     if (!user) return json({ error: 'unauthorized' }, 401);
 
-    const { data: me } = await admin.from('members').select('couple_id').eq('user_id', user.id).maybeSingle();
+    const { data: me, error: meErr } = await admin.from('members').select('couple_id').eq('user_id', user.id).maybeSingle();
+    if (meErr) console.error('members read failed', meErr.message);   // 권한이 없으면 여기서 드러난다
     if (!me) return json({ error: 'no couple' }, 400);
 
     const body = await req.json().catch(() => ({}));
@@ -40,7 +41,7 @@ Deno.serve(async req => {
     let sent = 0;
     await Promise.all((subs ?? []).map(async s => {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400 });
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' });   // high: 절전 중인 휴대폰에도 미루지 않고 바로 전달하게 한다
         sent++;
       } catch (e) {
         // 더 이상 쓰지 않는 기기 주소는 지운다
