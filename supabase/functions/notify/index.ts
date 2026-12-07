@@ -42,16 +42,17 @@ Deno.serve(async req => {
     // 기기마다 알림 서버의 응답을 남긴다 (host: 어느 회사 서버인지, tail: 주소 끝 12글자, status: 응답 번호)
     const results: { host: string; tail: string; status: number }[] = [];
     await Promise.all((subs ?? []).map(async s => {
+      const info = { host: new URL(s.endpoint).host, tail: s.endpoint.slice(-12), status: 0 };
+      results.push(info);
       try {
-        const info = { host: new URL(s.endpoint).host, tail: s.endpoint.slice(-12), status: 0 };
-        results.push(info);
+        // high: 절전 중인 휴대폰에도 미루지 않고 바로 전달하게 한다
         const r = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' });
-        info.status = r.statusCode;   // high: 절전 중인 휴대폰에도 미루지 않고 바로 전달하게 한다
+        info.status = r.statusCode;
         sent++;
       } catch (e) {
         // 더 이상 쓰지 않는 기기 주소는 지운다
         const code = (e as { statusCode?: number }).statusCode;
-        if (results.length) results[results.length - 1].status = code ?? -1;
+        info.status = code ?? -1;
         if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('id', s.id);
         else console.error('push failed', code, (e as Error).message);
       }
