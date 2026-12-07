@@ -995,3 +995,27 @@ body.hastabs main:has(.bottombar) { padding-bottom: calc(env(safe-area-inset-bot
 .scopebtn:active { opacity: .8; }
 .scopebody .link { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .scopebody { animation: none; } }
+
+/* 할 일 */
+.tdate { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 4px; }
+.tdate b { font-family: var(--font-heading); font-size: 22px; font-weight: 400; }
+.tdate button { width: 44px; height: 44px; font-size: 26px; color: var(--ink); background: #fff; border: 1.5px solid var(--ink); border-radius: 50%; cursor: pointer; }
+.tnote2 { margin-top: 14px; padding: 18px 18px 14px; }
+.tcats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.tcats .fchip, .tdays .fchip { padding: 6px 14px; font: inherit; font-size: 14px; background: #fff; cursor: pointer; }
+.tcats .fchip.on, .tdays .fchip.on { background: var(--theme-soft); color: var(--ink); }
+.tdays { display: flex; gap: 6px; margin: 4px 0 8px; }
+.tdays .fchip { flex: 1; padding: 8px 0; }
+.trow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1.5px dashed rgba(59, 52, 44, .25); }
+.tcheck { flex: none; width: 34px; height: 34px; font-size: 20px; line-height: 1; color: #fff; background: #fff; border: 2px solid var(--ink); border-radius: 10px; cursor: pointer; }
+.tcheck.on { background: var(--theme-deep); }
+.tcheck.other { border-style: dashed; opacity: .55; cursor: default; }
+.tmain { flex: 1; min-width: 0; padding: 0; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.tmain b { display: block; font-size: 17px; font-weight: 400; overflow-wrap: anywhere; }
+.trow.done .tmain b { text-decoration: line-through; color: #8a7f70; }
+.tmain small { display: block; margin-top: 2px; font-size: 13px; color: #8a7f70; }
+.tstat span { margin-right: 4px; }
+.tmiss { display: inline-block; margin-right: 8px; padding: 0 8px; font-style: normal; font-size: 12.500px; color: #b3261e; background: #fde8e6; border-radius: 999px; }
+.pushbtns { display: flex; gap: 6px; flex: none; }
+body.paper .tabbar a { font-size: 16px; }
+.tnote2 .bprog { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }

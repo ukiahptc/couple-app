@@ -29,7 +29,7 @@ function noticeWhen(iso) {
 // 주소를 보고 어울리는 아이콘을 고른다
 const noticeIcon = url => {
   const id = (url || '').replace('#/', '').split('/')[0];
-  return cuteIcon({ shop: 'money', grow: 'faith', dday: 'calendar' }[id] || id) || cuteIcon('us');
+  return cuteIcon({ shop: 'money', grow: 'faith', dday: 'calendar', settings: 'home' }[id] || id) || cuteIcon('us');
 };
 
 async function renderInbox() {

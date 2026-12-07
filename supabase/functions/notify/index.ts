@@ -33,24 +33,31 @@ Deno.serve(async req => {
       url: /^#\/[\w\-\/]*$/.test(String(body.url ?? '')) ? body.url : '#/',
     });
 
-    // 같은 커플 중 나를 뺀 사람의 기기들
-    const { data: subs } = await admin.from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth').eq('couple_id', me.couple_id).neq('user_id', user.id);
+    // 같은 커플 중 나를 뺀 사람의 기기들. self 가 켜져 있으면(설정의 테스트 버튼) 내 기기들로 보낸다.
+    const q = admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('couple_id', me.couple_id);
+    const { data: subs } = await (body.self === true ? q.eq('user_id', user.id) : q.neq('user_id', user.id));
 
     webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
     let sent = 0;
+    // 기기마다 알림 서버의 응답을 남긴다 (host: 어느 회사 서버인지, tail: 주소 끝 12글자, status: 응답 번호)
+    const results: { host: string; tail: string; status: number }[] = [];
     await Promise.all((subs ?? []).map(async s => {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' });   // high: 절전 중인 휴대폰에도 미루지 않고 바로 전달하게 한다
+        const info = { host: new URL(s.endpoint).host, tail: s.endpoint.slice(-12), status: 0 };
+        results.push(info);
+        const r = await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 86400, urgency: 'high' });
+        info.status = r.statusCode;   // high: 절전 중인 휴대폰에도 미루지 않고 바로 전달하게 한다
         sent++;
       } catch (e) {
         // 더 이상 쓰지 않는 기기 주소는 지운다
         const code = (e as { statusCode?: number }).statusCode;
+        if (results.length) results[results.length - 1].status = code ?? -1;
         if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('id', s.id);
         else console.error('push failed', code, (e as Error).message);
       }
     }));
-    return json({ sent });
+    console.log('push', JSON.stringify(results.map(r => `${r.host} ${r.status}`)));
+    return json({ sent, results });
   } catch (e) {
     console.error(e);
     return json({ error: (e as Error).message }, 500);

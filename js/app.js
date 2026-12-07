@@ -40,6 +40,7 @@ const PAGES = [
   { id: 'grow',     name: '성경책 키우기', icon: 'records', stage: 5, render: () => renderGrow(), tab: 'faith' },
   { id: 'shop',     name: '꾸미기 숍',  icon: 'heart',    stage: 5, render: param => renderShop(param), tab: '' },
   { id: 'inbox',    name: '알림',       icon: 'comment',  stage: 5, render: () => renderInbox(), tab: '' },
+  { id: 'todo',     name: '할 일',      icon: 'records',  tab: 'todo',  render: () => renderTodo() },
   { id: 'us',       name: '우리',       icon: 'heart',    tab: 'us',    render: () => renderUsHub() },
   { id: 'faith',    name: '믿음',       icon: 'records',  tab: 'faith', render: () => renderFaithHub() },
   { id: 'settings', name: '설정',       icon: 'gear',     render: () => renderSettings(), tab: '' },
@@ -351,6 +352,7 @@ async function start() {
     .select('id, invite_code, start_date').single();
   if (e2) { renderMessage(koError(e2)); return; }
   state.members = members;
+  syncPush();   // 이 기기의 알림 주소가 서버에 남아 있는지 확인
   state.couple = couple;
   route();
   loadAppName();
@@ -406,7 +408,7 @@ if ('serviceWorker' in navigator) {
 }
 
 // 아래 탭의 아이콘을 직접 그린 그림으로 바꾼다
-document.querySelectorAll('#tabbar a b').forEach((b, i) => { b.innerHTML = cuteIcon(['home', 'us', 'faith'][i]) || b.innerHTML; });
+document.querySelectorAll('#tabbar a b').forEach((b, i) => { b.innerHTML = cuteIcon(['home', 'us', 'faith', 'todo'][i]) || b.innerHTML; });
 
 // 앱으로 돌아오면 종 버튼의 새 알림 숫자를 다시 센다
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.getElementById('bellBtn').hidden) refreshBell(); });
