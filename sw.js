@@ -1,5 +1,5 @@
 // 파일을 수정해 배포할 때마다 이 버전 숫자를 올리면 새 파일이 적용된다.
-const CACHE = 'couple-app-v50';
+const CACHE = 'couple-app-v51';
 // 글꼴은 바뀌지 않으므로 따로 보관하고, 한 번 받으면 계속 그것을 쓴다.
 const FONT_CACHE = 'couple-app-fonts-v1';
 const FONTS = ['fonts/gaegu-400.woff2', 'fonts/gaegu-700.woff2', 'fonts/gowun-dodum-400.woff2'];
@@ -48,6 +48,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || '우리', {
     body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || '#/' },
+    tag: `${d.title}|${d.body}|${d.url}`,   // 한 사람의 기기 주소가 둘이어도 같은 알림은 한 번만 보인다
   }));
 });
 
