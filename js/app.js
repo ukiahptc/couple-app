@@ -121,13 +121,11 @@ async function renderFaithHub() {
         <p class="qstate">${askLine}</p>
       </a>
       <h2 class="hmark">오늘의 큐티</h2>
-      ${plan ? qtPlanCard(plan) : '<a class="hli" href="#/qt/plan"><span>🕊️ 큐티 본문을 미리 넣어 두면 날마다 여기에 보여요</span><small>›</small></a>'}
+      ${plan ? qtPlanCard(plan) + '<a class="plmore" href="#/qt/plan">큐티 미리 넣기 ›</a>' : '<a class="hli" href="#/qt/plan"><span>🕊️ 큐티를 미리 넣어 두면 날마다 여기에 보여요</span><small>›</small></a>'}
       <h2 class="hmark green">오늘</h2>
       <a class="hli" href="#/bible"><span>${read == null ? '📖 성경 통독' : read ? `✅ 오늘 ${read}장 읽었어요` : '📖 오늘은 아직 읽지 않았어요'}</span><small>›</small></a>
       <a class="hli" href="#/thanks"><span>${thanked == null ? '🫙 감사 쪽지' : thanked ? `✅ 오늘 감사 쪽지 ${thanked}장을 넣었어요` : '🫙 오늘의 감사를 아직 적지 않았어요'}</span><small>›</small></a>
       ${stickers([['ask', '💬', '질문'], ['qt', '🕊️', 'QT'], ['bible', '📖', '통독'], ['thanks', '🫙', '감사']])}`;
-    const sb2 = document.getElementById('pShare');
-    if (sb2) sb2.onclick = () => openShareSheet(null, { book: plan.book, passage: plan.passage });
   };
   draw(null, null, null, null);
   const n = q => q.then(r => (r.error ? null : r.count || 0), () => null);
