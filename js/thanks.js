@@ -68,6 +68,7 @@ function drawThanks(msg) {
     ${[...weeks].filter(([w]) => w !== ws).map(([w, n]) => `<a class="hli" href="#/thanks/${w}"><span>${weekLabel(w)}</span><small>${n}장 ›</small></a>`).join('')}`;
 
   const msgEl = document.getElementById('tMsg');
+  const dropDraft = keepDraft(document.getElementById('tForm').body, 'thanks');
   document.getElementById('tForm').onsubmit = async e => {
     e.preventDefault();
     const body = e.target.body.value.trim();
@@ -75,6 +76,7 @@ function drawThanks(msg) {
     const btn = e.target.querySelector('.btn'); btn.disabled = true;
     const { data, error } = await sb.from('thanks').insert({ thank_date: today, body }).select('id, user_id, thank_date, body, created_at').single();
     if (error) { btn.disabled = false; msgEl.textContent = koError(error); return; }
+    dropDraft();
     thanksRows.unshift(data);
     notifyPartner('감사 쪽지를 넣었어요', body, '#/thanks');
     drawThanks();

@@ -133,13 +133,11 @@ function openDiarySheet(r) {
   document.body.appendChild(sheet);
   document.body.classList.add('noscroll');
   const form = sheet.querySelector('form'), msg = sheet.querySelector('#shMsg');
-  const close = () => { sheet.remove(); document.body.classList.remove('noscroll'); };
+  const guard = protectSheet(sheet, r ? '일기 수정' : '새 일기');
+  const close = () => { guard.clear(); sheet.remove(); document.body.classList.remove('noscroll'); };
   // 사진 칸은 DB 에 사진 칸이 준비된 뒤에만 보인다
   const picker = photoCol.diaries ? photoPicker(sheet.querySelector('#shShots'), r?.photos || []) : null;
-  sheet.querySelector('#shClose').onclick = () => {
-    const dirty = form.title.value !== (r?.title || '') || form.body.value !== (r?.body || '');
-    if (!dirty || confirm('쓰던 내용이 사라집니다. 닫을까요?')) close();
-  };
+  sheet.querySelector('#shClose').onclick = () => { if (guard.mayClose()) close(); };
 
   form.onsubmit = async e => {
     e.preventDefault();

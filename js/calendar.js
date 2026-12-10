@@ -252,7 +252,8 @@ function openEventSheet(ev, occ) {
   document.body.appendChild(sheet);
   document.body.classList.add('noscroll');
   const form = sheet.querySelector('form'), msg = sheet.querySelector('#shMsg');
-  const close = () => { sheet.remove(); document.body.classList.remove('noscroll'); };
+  const guard = protectSheet(sheet, ev ? '일정 수정' : '일정 추가');
+  const close = () => { guard.clear(); sheet.remove(); document.body.classList.remove('noscroll'); };
   // 사진 칸은 DB 에 사진 칸이 준비된 뒤에만 보인다
   const picker = photoCol.events ? photoPicker(sheet.querySelector('#shShots'), ev?.photos || []) : null;
 
@@ -290,8 +291,7 @@ function openEventSheet(ev, occ) {
   const syncMap = () => { const q = form.place.value.trim(), a = sheet.querySelector('#shMap'); a.hidden = !q; a.href = 'https://map.naver.com/p/search/' + encodeURIComponent(q); };
   form.place.oninput = syncMap; syncMap();
 
-  sheet.querySelector('#shClose').onclick = close;
-  sheet.onclick = e => { if (e.target === sheet) close(); };
+  sheet.querySelector('#shClose').onclick = () => { if (guard.mayClose()) close(); };
 
   form.onsubmit = async e => {
     e.preventDefault();

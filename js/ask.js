@@ -55,10 +55,12 @@ async function renderAsk() {
       ? await sb.from('qt_answers').update({ body }).eq('id', mine.id)
       : await sb.from('qt_answers').insert({ q_date: today, question: q, body });
     if (e) { if (btn) btn.disabled = false; msg.textContent = koError(e); return; }
+    dropDraft();
     if (!mine) notifyPartner('오늘의 질문에 답했어요', theirs ? '서로의 답이 열렸어요' : '답을 쓰면 서로의 답이 열려요', '#/ask');
     renderAsk();
   };
   const form = document.getElementById('qForm');
+  const dropDraft = form ? keepDraft(form.body, 'ask:' + today) : () => {};
   if (form) form.onsubmit = e => { e.preventDefault(); const v = form.body.value.trim(); if (v) save(v, form.querySelector('.btn')); };
   const edit = document.getElementById('qEdit');
   if (edit) edit.onclick = () => {

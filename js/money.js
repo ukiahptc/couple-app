@@ -82,6 +82,51 @@ async function renderMoneyDate(id) {
   view.querySelectorAll('.mrow').forEach(b => { b.onclick = () => openExpenseSheet(d.id, items[Number(b.dataset.i)]); });
 }
 
+// 쓰던 글 지키기 (모든 입력 창 공통)
+// - 창 바깥을 눌러도 닫히지 않는다. 닫기(X)를 누를 때 고친 내용이 있으면 한 번 물어본다.
+// - 글자를 칠 때마다 이 휴대폰에 임시로 적어 두어, 앱이 꺼지거나 새로 고쳐져도 같은 창을 다시 열면 되살린다.
+//   저장하거나 닫기를 확인하면 임시 글은 지운다.
+function protectSheet(sheet, label) {
+  const form = sheet.querySelector('form'), key = 'draft:' + label;
+  const keep = !/수정|고치기/.test(label);   // 이미 있는 글을 고치는 창은 임시 저장하지 않는다 (다른 글에 섞여 들어가지 않게)
+  const all = () => [...form.elements].filter(e => e.name && e.type !== 'file');
+  const texts = () => all().filter(e => e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !['date', 'time', 'checkbox', 'radio', 'hidden', 'color', 'range'].includes(e.type)));
+  const snap = () => JSON.stringify(all().map(e => (e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value)));
+  let first = null, live = true;
+  const clear = () => { live = false; try { localStorage.removeItem(key); } catch (e) { /* 저장 공간을 못 쓰면 넘어간다 */ } };
+  const save = () => {
+    if (!live || !keep || first == null) return;
+    try {
+      if (snap() === first) { localStorage.removeItem(key); return; }
+      localStorage.setItem(key, JSON.stringify(Object.fromEntries(texts().map(e => [e.name, e.value]))));
+    } catch (e) { /* 넘어간다 */ }
+  };
+  // 창을 연 쪽이 칸을 다 채운 다음에 처음 모습을 기억하고, 남아 있는 임시 글이 있으면 되살린다
+  setTimeout(() => {
+    if (!sheet.isConnected) return;
+    first = snap();
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { /* 넘어간다 */ }
+    if (keep && d && typeof d === 'object') {
+      let n = 0;
+      for (const e of texts()) if (typeof d[e.name] === 'string' && d[e.name] !== e.value) { e.value = d[e.name]; n++; }
+      const msg = sheet.querySelector('#shMsg');
+      if (n && msg && !msg.textContent) msg.textContent = '지난번에 쓰다 만 글을 불러왔어요.';
+    }
+  }, 0);
+  form.addEventListener('input', save);
+  form.addEventListener('change', save);
+  return { clear, mayClose: () => first == null || snap() === first || confirm('쓰던 내용이 사라집니다. 그래도 닫을까요?') };
+}
+
+// 화면에 바로 놓인 입력 칸(오늘의 질문, 감사 쪽지)도 쓰던 글을 임시로 적어 둔다. 저장에 성공하면 돌려받은 함수를 불러 지운다.
+function keepDraft(field, key) {
+  key = 'draft:' + key;
+  try { const v = localStorage.getItem(key); if (v && !field.value) field.value = v; } catch (e) { /* 넘어간다 */ }
+  field.addEventListener('input', () => { try { field.value ? localStorage.setItem(key, field.value) : localStorage.removeItem(key); } catch (e) { /* 넘어간다 */ } });
+  return () => { try { localStorage.removeItem(key); } catch (e) { /* 넘어간다 */ } };
+}
+
 // 시트 공통: 만들고, 닫는 함수를 돌려준다
 function makeSheet(titleText, bodyHtml, hasDelete, delLabel) {
   const sheet = document.createElement('div');
@@ -99,9 +144,9 @@ function makeSheet(titleText, bodyHtml, hasDelete, delLabel) {
     </form>`;
   document.body.appendChild(sheet);
   document.body.classList.add('noscroll');
-  const close = () => { sheet.remove(); document.body.classList.remove('noscroll'); };
-  sheet.querySelector('#shClose').onclick = close;
-  sheet.onclick = e => { if (e.target === sheet) close(); };
+  const guard = protectSheet(sheet, titleText);
+  const close = () => { guard.clear(); sheet.remove(); document.body.classList.remove('noscroll'); };
+  sheet.querySelector('#shClose').onclick = () => { if (guard.mayClose()) close(); };
   return { sheet, form: sheet.querySelector('form'), msg: sheet.querySelector('#shMsg'), close, del: sheet.querySelector('#shDel') };
 }
 
