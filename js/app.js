@@ -105,25 +105,39 @@ function renderUsHub() {
 async function renderFaithHub() {
   setHeader('믿음');
   const today = toISO(today0());
-  const draw = (asked, read, thanked) => {
+  const pn = esc(state.members.find(m => m.user_id !== state.user.id)?.nickname || '상대방');
+  const draw = (ans, read, thanked, plan) => {
+    const mine = ans?.find(x => x.user_id === state.user.id), theirs = ans?.find(x => x.user_id !== state.user.id);
+    const askLine = ans == null ? '눌러서 답하러 가기'
+      : mine && theirs ? '✅ 둘 다 답했어요 · 서로의 답 보러 가기'
+      : mine ? `✅ 나는 답했어요 · ${pn} 님의 답을 기다리는 중`
+      : theirs ? `${pn} 님이 먼저 답했어요 · 내 답을 쓰면 서로의 답이 열려요`
+      : '아직 답하지 않았어요 · 눌러서 답하러 가기';
     view.innerHTML = `
-      <div id="fgrow"></div>
+      <h2 class="hmark green">오늘의 질문</h2>
+      <a class="qcard today qlink" href="#/ask">
+        <small class="qdate">${askDate(today)}</small>
+        <p class="qq">${esc(mine?.question || theirs?.question || askQuestion())}</p>
+        <p class="qstate">${askLine}</p>
+      </a>
+      <h2 class="hmark">오늘의 큐티</h2>
+      ${plan ? qtPlanCard(plan) : '<a class="hli" href="#/qt/plan"><span>🕊️ 큐티 본문을 미리 넣어 두면 날마다 여기에 보여요</span><small>›</small></a>'}
       <h2 class="hmark green">오늘</h2>
-      <a class="hli" href="#/ask"><span>${asked == null ? '💬 오늘의 질문' : asked ? '✅ 오늘의 질문에 답했어요' : '💬 오늘의 질문에 아직 답하지 않았어요'}</span><small>›</small></a>
       <a class="hli" href="#/bible"><span>${read == null ? '📖 성경 통독' : read ? `✅ 오늘 ${read}장 읽었어요` : '📖 오늘은 아직 읽지 않았어요'}</span><small>›</small></a>
       <a class="hli" href="#/thanks"><span>${thanked == null ? '🫙 감사 쪽지' : thanked ? `✅ 오늘 감사 쪽지 ${thanked}장을 넣었어요` : '🫙 오늘의 감사를 아직 적지 않았어요'}</span><small>›</small></a>
       ${stickers([['ask', '💬', '질문'], ['qt', '🕊️', 'QT'], ['bible', '📖', '통독'], ['thanks', '🫙', '감사']])}`;
-    mountPet(document.getElementById('fgrow'), growCache);
+    const sb2 = document.getElementById('pShare');
+    if (sb2) sb2.onclick = () => openShareSheet(null, { book: plan.book, passage: plan.passage });
   };
-  draw(null, null, null);
+  draw(null, null, null, null);
   const n = q => q.then(r => (r.error ? null : r.count || 0), () => null);
-  const [asked, read, thanked] = await Promise.all([
-    n(sb.from('qt_answers').select('id', { count: 'exact', head: true }).eq('q_date', today).eq('user_id', state.user.id)),
+  const [ans, read, thanked, plan] = await Promise.all([
+    sb.from('qt_answers').select('user_id, question').eq('q_date', today).then(r => (r.error ? null : r.data), () => null),
     n(sb.from('bible_reads').select('id', { count: 'exact', head: true }).eq('read_date', today).eq('user_id', state.user.id)),
     n(sb.from('thanks').select('id', { count: 'exact', head: true }).eq('thank_date', today).eq('user_id', state.user.id)),
-    growPoints(),
+    qtPlanOf(today),
   ]);
-  if (location.hash === '#/faith') draw(asked, read, thanked);
+  if (location.hash === '#/faith') draw(ans, read, thanked, plan);
 }
 
 // ───────── 앱 이름 ─────────
