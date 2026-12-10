@@ -161,7 +161,7 @@ async function qtPlanOf(iso) {
 }
 
 // 큐티 책이나 앱에서 하루 치 글을 통째로 복사해 붙이면 날짜·제목·본문 위치·본문·해설·에세이로 나눈다.
-// 찬송과 기도는 넣지 않는다. 묵상 도우미와 말씀 요약은 본문 아래에 붙인다. 주일의 중보 기도는 에세이로 넣지 않는다.
+// 찬송과 오늘의 기도는 넣지 않는다. 묵상 도우미와 말씀 요약은 본문 아래에 붙인다.
 function parseQtPaste(text, today = today0()) {
   const lines = text.replace(/\r/g, '').split('\n').map(l => l.replace(/[ 　]/g, ' ').trim());
   const MARKS = { '성경 본문': 'verses', '묵상 도우미': 'notes', '오늘의 말씀 요약': 'summary', '해설': 'commentary', '오늘의 기도': 'skip', '에세이': 'essay' };
@@ -199,7 +199,7 @@ function parseQtPaste(text, today = today0()) {
   out.body = [verses.join('\n'), notes && `[묵상 도우미]\n${notes}`, summary && `[오늘의 말씀 요약]\n${summary}`].filter(Boolean).join('\n\n');
   out.commentary = tidy(sec.commentary).replace(/^본문 해설\s*\n/, '').trim();
   const essay = tidy(sec.essay);
-  out.essay = /^주일 중보 기도/.test(essay) ? '' : essay.replace(/^묵상 에세이\s*\n/, '').trim();
+  out.essay = essay.replace(/^묵상 에세이\s*\n/, '').trim();   // 주일에는 이 자리에 '주일 중보 기도'가 온다. 그대로 둔다
   return out;
 }
 
