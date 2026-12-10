@@ -412,3 +412,44 @@ document.querySelectorAll('#tabbar a b').forEach((b, i) => { b.innerHTML = cuteI
 
 // 앱으로 돌아오면 종 버튼의 새 알림 숫자를 다시 센다
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.getElementById('bellBtn').hidden) refreshBell(); });
+
+// ── 아이폰 홈 화면 앱: 화면 높이가 잘못 잡혀 아래 탭이 중간에 뜨는 현상 바로잡기 ──
+// 다시 열거나 자판이 닫힌 뒤 화면 높이가 실제보다 짧게 남아 있으면 다시 계산시키고,
+// 그래도 안 풀리면 (작성 중인 창이 없을 때만) 한 번 새로 고친다.
+(() => {
+  if (navigator.standalone !== true) return;
+  const meta = document.querySelector('meta[name="viewport"]');
+  const base = meta.getAttribute('content');
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
+  const gap = () => {
+    const want = matchMedia('(orientation: portrait)').matches ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width);
+    return want - window.innerHeight;
+  };
+  const nudge = () => {
+    meta.setAttribute('content', base + ', maximum-scale=1');
+    requestAnimationFrame(() => {
+      meta.setAttribute('content', base);
+      window.scrollTo(window.scrollX, window.scrollY + 1);
+      window.scrollTo(window.scrollX, Math.max(0, window.scrollY - 1));
+    });
+  };
+  let timer = 0;
+  const check = (tries = 0) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (document.hidden || typing() || gap() < 40) return;
+      if (tries < 2) { nudge(); return check(tries + 1); }
+      let last = 0;
+      try { last = +sessionStorage.getItem('vfix') || 0; } catch {}
+      if (document.querySelector('.sheet') || Date.now() - last < 60000) return;
+      try { sessionStorage.setItem('vfix', String(Date.now())); } catch {}
+      location.reload();
+    }, 350);
+  };
+  window.addEventListener('pageshow', () => check());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  document.addEventListener('focusout', () => check());
+  window.addEventListener('resize', () => check());
+  window.addEventListener('orientationchange', () => check());
+  check();
+})();
