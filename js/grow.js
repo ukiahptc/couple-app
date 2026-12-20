@@ -280,17 +280,19 @@ async function buyDeco(id, g) {
 // 표가 아직 없으면 0으로 센다
 async function growPoints() {
   const count = t => sb.from(t).select('id', { count: 'exact', head: true }).then(r => (r.error ? 0 : r.count || 0), () => 0);
-  const [fc, uc, ans] = await Promise.all([
+  const [fc, uc, ans, , bucketDone] = await Promise.all([
     Promise.all(FAITH_RULES.map(r => (r[0] === 'qt_answers' ? 0 : count(r[0])))),
     Promise.all(US_RULES.map(r => count(r[0]))),
     sb.from('qt_answers').select('q_date').limit(5000).then(r => r.data || [], () => []),
     loadDeco(),
+    sb.from('bucket_items').select('id', { count: 'exact', head: true }).not('done_date', 'is', null).then(r => (r.error ? 0 : r.count || 0), () => 0),
   ]);
   const perDay = {};
   ans.forEach(r => { perDay[r.q_date] = (perDay[r.q_date] || 0) + 1; });
   const both = Object.values(perDay).filter(n => n >= 2).length;
   const faithItems = FAITH_RULES.map(([t, name, pts], i) => ({ name, pts, n: t === 'qt_answers' ? ans.length : fc[i] }));
   const usItems = US_RULES.map(([, name, pts], i) => ({ name, pts, n: uc[i] }));
+  if (bucketDone) usItems.push({ name: '버킷리스트 이룸', pts: BUCKET_POINTS, n: bucketDone });
   const sum = list => list.reduce((a, x) => a + x.n * x.pts, 0);
   const points = sum(faithItems) + both * BOTH_BONUS, us = sum(usItems);
   let stage = 0;

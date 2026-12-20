@@ -40,6 +40,7 @@ const PAGES = [
   { id: 'grow',     name: '성경책 키우기', icon: 'records', stage: 5, render: () => renderGrow(), tab: 'faith' },
   { id: 'shop',     name: '꾸미기 숍',  icon: 'heart',    stage: 5, render: param => renderShop(param), tab: '' },
   { id: 'inbox',    name: '알림',       icon: 'comment',  stage: 5, render: () => renderInbox(), tab: '' },
+  { id: 'bucket',   name: '버킷리스트', icon: 'heart',    stage: 5, render: () => renderBucket(), tab: 'us' },
   { id: 'todo',     name: '할 일',      icon: 'records',  tab: 'todo',  render: () => renderTodo() },
   { id: 'us',       name: '우리',       icon: 'heart',    tab: 'us',    render: () => renderUsHub() },
   { id: 'faith',    name: '믿음',       icon: 'records',  tab: 'faith', render: () => renderFaithHub() },
@@ -98,7 +99,7 @@ function renderUsHub() {
   setHeader('우리');
   view.innerHTML = `
     <p class="hubline">둘이 함께 쌓아 가는 일정과 기록이에요.</p>
-    ${stickers([['calendar', '📅', '캘린더'], ['diary', '📔', '일기'], ['food', '🍴', '맛집'], ['money', '💳', '가계부'], ['map', '🗺️', '지도'], ['album', '📷', '앨범']])}`;
+    ${stickers([['calendar', '📅', '캘린더'], ['diary', '📔', '일기'], ['food', '🍴', '맛집'], ['money', '💳', '가계부'], ['map', '🗺️', '지도'], ['album', '📷', '앨범'], ...(bucketOpen() ? [['bucket', '🎈', '버킷']] : [])])}`;
 }
 
 // '믿음' 탭: 오늘 할 일과 신앙 기록

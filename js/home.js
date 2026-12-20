@@ -73,6 +73,7 @@ function renderHome() {
         ${shot && aurls[shot.thumb] ? `<a class="hpol" href="#/album" aria-label="사진 앨범"><img src="${esc(aurls[shot.thumb])}" alt=""><span>${esc(shot.caption || ago(shot.taken_date))}</span></a>` : ''}
       </div>
 
+      ${bucketHomeCard()}
       <div id="hgrow"></div>
 
       <h2 class="hmark green">오늘의 말씀</h2>
@@ -85,6 +86,7 @@ function renderHome() {
         : row('#/calendar', '한 달 안에 잡힌 일정이 없어요', '캘린더 보기')}`;
     fillVerse(document.getElementById('hverse'));
     mountPet(document.getElementById('hgrow'), growCache);
+    bucketCelebrate();
     const r = document.getElementById('refreshBtn');
     if (r) r.onclick = start;
   };
