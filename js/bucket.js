@@ -5,7 +5,8 @@ const BUCKET_OPEN_AT = new Date('2026-12-21T15:00:00+09:00');
 const BUCKET_GOAL = 100;                                   // 100일이니 100개 채우기
 const BUCKET_POINTS = 5;                                   // 하나 이룰 때 받는 우리 점수
 const BUCKET_CATS = ['신앙', '여행', '맛집', '도전', '일상', '기념'];
-const BUCKET_COLS = 'id, title, category, due_date, created_by, created_at, done_date, done_note, photos';
+const BUCKET_COLS_OLD = 'id, title, category, due_date, created_by, created_at, done_date, done_note, photos', BUCKET_COLS_NEW = BUCKET_COLS_OLD + ', owner_id';
+let BUCKET_COLS = BUCKET_COLS_NEW;                         // 누구의 버킷인지(owner_id) 칸이 아직 없으면 예전 칸만 쓴다
 const bucketOpen = () => Date.now() >= BUCKET_OPEN_AT.getTime();
 const bucketSeen = () => { try { return localStorage.getItem('bucketSeen') === '1'; } catch (e) { return true; } };
 
@@ -19,7 +20,7 @@ const BUCKET_IDEAS = {
   기념: ['일 주년에 처음 만난 곳 다시 가기', '타임캡슐 편지 써서 일 년 뒤에 열기', '커플 사진첩 한 권 만들기', '200일에 100일의 우리에게 답장 쓰기', '서로에게 깜짝 선물 하기', '매년 같은 자리에서 사진 찍기'],
 };
 
-let bucketRows = [], bucketView = 'todo', bucketCat = '';
+let bucketRows = [], bucketView = 'todo', bucketCat = '', bucketWho = '';   // bucketWho: '' 전체 | us | me | pt
 
 async function renderBucket() {
   if (!bucketOpen()) { location.hash = '#/'; return; }       // 열리기 전에는 주소를 직접 쳐도 들어올 수 없다
@@ -27,7 +28,9 @@ async function renderBucket() {
   backBtn.onclick = () => { location.hash = '#/us'; };
   try { localStorage.setItem('bucketSeen', '1'); } catch (e) { /* 넘어간다 */ }
   view.innerHTML = '<div class="spinner" role="status" aria-label="불러오는 중"></div>';
-  const { data, error } = await sb.from('bucket_items').select(BUCKET_COLS).order('created_at', { ascending: false }).limit(1000);
+  const q = () => sb.from('bucket_items').select(BUCKET_COLS).order('created_at', { ascending: false }).limit(1000);
+  let { data, error } = await q();
+  if (error && BUCKET_COLS === BUCKET_COLS_NEW && /owner_id/.test(error.message || '')) { BUCKET_COLS = BUCKET_COLS_OLD; ({ data, error } = await q()); }
   if (location.hash !== '#/bucket') return;
   if (error) { view.innerHTML = `<div class="blank">${esc(koError(error))}</div>`; return; }
   bucketRows = data;
@@ -40,7 +43,9 @@ async function drawBucket() {
   const all = bucketRows, done = all.filter(r => r.done_date), todo = all.filter(r => !r.done_date);
   const cats = [...new Set([...BUCKET_CATS, ...all.map(r => r.category).filter(Boolean)])].filter(c => all.some(r => r.category === c));
   if (bucketCat && !cats.includes(bucketCat)) bucketCat = '';
-  const list = (bucketView === 'done' ? done.slice().sort((a, b) => (a.done_date < b.done_date ? 1 : -1)) : todo).filter(r => !bucketCat || r.category === bucketCat);
+  const names = ownerNames(), hasWho = BUCKET_COLS === BUCKET_COLS_NEW;
+  const list = (bucketView === 'done' ? done.slice().sort((a, b) => (a.done_date < b.done_date ? 1 : -1)) : todo)
+    .filter(r => (!bucketCat || r.category === bucketCat) && (!bucketWho || ownerKey(r.owner_id) === bucketWho));
   const urls = bucketView === 'done' ? await photoUrls(list.flatMap(r => r.photos || [])).catch(() => ({})) : {};
   if (location.hash !== '#/bucket') return;
   const pct = n => Math.min(100, Math.round(n / BUCKET_GOAL * 100));
@@ -56,13 +61,14 @@ async function drawBucket() {
       <button type="button" role="tab" data-v="todo" aria-selected="${bucketView === 'todo'}" class="${bucketView === 'todo' ? 'on' : ''}">아직 ${todo.length}</button>
       <button type="button" role="tab" data-v="done" aria-selected="${bucketView === 'done'}" class="${bucketView === 'done' ? 'on' : ''}">이뤘어요 ${done.length}</button>
     </div>
+    ${hasWho ? `<div class="fchips bkwho">${['', 'us', 'me', 'pt'].map(k => `<button type="button" class="fchip ${bucketWho === k ? 'on' : ''}" data-who="${k}">${k ? `<i class="odot ${k}"></i>` : ''}${esc(k === '' ? '모두' : k === 'us' ? '우리' : names[k])}</button>`).join('')}</div>` : ''}
     ${cats.length > 1 ? `<div class="fchips">${['', ...cats].map(c => `<button type="button" class="fchip ${bucketCat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c || '전체')}</button>`).join('')}</div>` : ''}
     ${list.length ? list.map(r => `
       <div class="bkrow ${r.done_date ? 'done' : ''}">
         <button type="button" class="bkcheck" data-check="${r.id}" aria-label="${r.done_date ? '이룬 기록 보기' : '이뤘어요'}">${r.done_date ? '♥' : ''}</button>
         <button type="button" class="bkmain" data-open="${r.id}">
           <b>${esc(r.title)}</b>
-          <small>${r.category ? `<i class="bkcat">${esc(r.category)}</i>` : ''}${whoTag(r.created_by)}${r.done_date ? ` · ${bucketDay(r.done_date)}에 이룸` : r.due_date ? ` · ${bucketDay(r.due_date)}까지` : ''}</small>
+          <small>${hasWho ? `<i class="odot ${ownerKey(r.owner_id)}"></i>${esc(r.owner_id ? names[ownerKey(r.owner_id)] : '우리')}${r.category ? ' · ' : ''}` : ''}${r.category ? `<i class="bkcat">${esc(r.category)}</i>` : ''}${hasWho ? '' : whoTag(r.created_by)}${r.done_date ? ` · ${bucketDay(r.done_date)}에 이룸` : r.due_date ? ` · ${bucketDay(r.due_date)}까지` : ''}</small>
           ${r.done_date && r.done_note ? `<p>${esc(r.done_note)}</p>` : ''}
           ${r.done_date && (r.photos || []).some(p => urls[p]) ? `<span class="bkshots">${r.photos.filter(p => urls[p]).map(p => `<img src="${esc(urls[p])}" alt="">`).join('')}</span>` : ''}
         </button>
@@ -71,6 +77,7 @@ async function drawBucket() {
           <p>${bucketView === 'done' ? '하나를 이루면 동그라미를 눌러 날짜와 소감을 남겨요.' : '오른쪽 위 + 버튼으로 적거나, 아래 추천에서 골라 담을 수 있어요.'}</p></div>`}
     <button class="btn ghost" id="bkIdeas" type="button">추천 아이디어에서 골라 담기</button>`;
   view.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { bucketView = b.dataset.v; drawBucket(); }; });
+  view.querySelectorAll('[data-who]').forEach(b => { b.onclick = () => { bucketWho = b.dataset.who; drawBucket(); }; });
   view.querySelectorAll('[data-cat]').forEach(b => { b.onclick = () => { bucketCat = b.dataset.cat; drawBucket(); }; });
   const find = id => bucketRows.find(r => r.id === id);
   view.querySelectorAll('[data-check]').forEach(b => { b.onclick = () => openBucketDone(find(b.dataset.check)); });
@@ -81,7 +88,10 @@ async function drawBucket() {
 // 적기 / 고치기
 function openBucketSheet(r) {
   let cat = r?.category || '';
+  const names = ownerNames(), hasWho = BUCKET_COLS === BUCKET_COLS_NEW;
+  let owner = r ? ownerKey(r.owner_id) : (bucketWho || 'us');
   const sh = makeSheet(r ? '버킷리스트 수정' : '버킷리스트 적기', `
+    ${hasWho ? '<div class="ownrow" id="bkOwner"></div>' : ''}
     <input name="title" class="titleinput" maxlength="80" placeholder="함께 하고 싶은 일" value="${esc(r?.title || '')}" aria-label="하고 싶은 일" required>
     <div class="fchips insheet" id="bkCats"></div>
     <input name="newcat" maxlength="12" placeholder="분류 직접 입력 (선택)" aria-label="분류 직접 입력" value="${esc(cat && !BUCKET_CATS.includes(cat) ? cat : '')}">
@@ -94,11 +104,19 @@ function openBucketSheet(r) {
     f.querySelectorAll('[data-c]').forEach(b => { b.onclick = () => { cat = cat === b.dataset.c ? '' : b.dataset.c; f.newcat.value = ''; drawCats(); }; });
   };
   drawCats();
+  const drawOwner = () => {
+    if (!hasWho) return;
+    f.querySelector('#bkOwner').innerHTML = ['us', 'me', 'pt'].map(k =>
+      `<button type="button" class="ownchip ${k} ${owner === k ? 'on' : ''}" data-o="${k}" aria-pressed="${owner === k}">${esc(k === 'us' ? '우리 같이' : names[k])}</button>`).join('');
+    f.querySelectorAll('[data-o]').forEach(b => { b.onclick = () => { owner = b.dataset.o; drawOwner(); }; });
+  };
+  drawOwner();
   f.newcat.oninput = () => { if (f.newcat.value.trim()) { cat = ''; drawCats(); } };
   f.hasDue.onchange = () => { f.querySelector('#bkDue').hidden = !f.hasDue.checked; };
   f.onsubmit = async e => {
     e.preventDefault();
     const row = { title: f.title.value.trim(), category: f.newcat.value.trim() || cat, due_date: f.hasDue.checked ? f.due.value || null : null };
+    if (hasWho) row.owner_id = owner === 'us' ? null : owner === 'me' ? state.user.id : names.ptId;
     if (!row.title) { sh.msg.textContent = '하고 싶은 일을 적어 주세요.'; return; }
     const btn = f.querySelector('.ok'); btn.disabled = true;
     const { error } = r ? await sb.from('bucket_items').update(row).eq('id', r.id) : await sb.from('bucket_items').insert(row);
@@ -153,22 +171,26 @@ function openBucketIdeas() {
   const el = document.createElement('div');
   el.className = 'sheet';
   const have = () => new Set(bucketRows.map(r => r.title));
-  let added = 0;
+  let added = 0, who = bucketWho || 'us';
   const draw = () => {
     const h = have();
     el.innerHTML = `
       <div class="sheetbody tall bkideas" role="dialog" aria-modal="true" aria-label="추천 아이디어">
         <div class="sheethead"><button type="button" class="roundbtn" id="bkClose" aria-label="닫기">${icon('close')}</button><b>추천 아이디어</b><span style="width:44px" aria-hidden="true"></span></div>
-        <p class="hint">마음에 드는 것을 누르면 우리 버킷리스트에 담겨요. 담은 뒤에 글을 고칠 수 있어요.</p>
+        <p class="hint">마음에 드는 것을 누르면 버킷리스트에 담겨요. 담은 뒤에 글을 고칠 수 있어요.</p>
+        ${BUCKET_COLS === BUCKET_COLS_NEW ? `<div class="ownrow">${['us', 'me', 'pt'].map(k => `<button type="button" class="ownchip ${k} ${who === k ? 'on' : ''}" data-w="${k}" aria-pressed="${who === k}">${esc(k === 'us' ? '우리 같이' : ownerNames()[k])}</button>`).join('')}</div>` : ''}
         ${Object.entries(BUCKET_IDEAS).map(([cat, items]) => `
           <h3 class="hmark">${cat}</h3>
           ${items.map(t => `<button type="button" class="bkidea ${h.has(t) ? 'on' : ''}" data-cat="${cat}" data-t="${esc(t)}" ${h.has(t) ? 'disabled' : ''}><span>${esc(t)}</span><em>${h.has(t) ? '담았어요' : '담기'}</em></button>`).join('')}`).join('')}
         <p class="msg" id="bkMsg" role="alert"></p>
       </div>`;
     el.querySelector('#bkClose').onclick = close;
+    el.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { who = b.dataset.w; const y = el.querySelector('.sheetbody').scrollTop; draw(); el.querySelector('.sheetbody').scrollTop = y; }; });
     el.querySelectorAll('.bkidea:not(.on)').forEach(b => { b.onclick = async () => {
       b.disabled = true;
-      const { data, error } = await sb.from('bucket_items').insert({ title: b.dataset.t, category: b.dataset.cat }).select(BUCKET_COLS).single();
+      const row = { title: b.dataset.t, category: b.dataset.cat };
+      if (BUCKET_COLS === BUCKET_COLS_NEW) row.owner_id = who === 'us' ? null : who === 'me' ? state.user.id : ownerNames().ptId;
+      const { data, error } = await sb.from('bucket_items').insert(row).select(BUCKET_COLS).single();
       if (error) { b.disabled = false; el.querySelector('#bkMsg').textContent = koError(error); return; }
       bucketRows.unshift(data); added++;
       const y = el.querySelector('.sheetbody').scrollTop; draw(); el.querySelector('.sheetbody').scrollTop = y;

@@ -1089,3 +1089,6 @@ a.qlink.plan .qq { font-size: 25px; margin-bottom: 6px; }
 .bkparty .vcard { text-align: center; }
 .bkparty .vcard p { font-size: 17px; line-height: 1.7; }
 .bkgift { margin: 14px 0 16px !important; font-family: var(--font-heading); font-size: 28px !important; }
+
+.bkwho { margin-bottom: 0; }
+.bkwho .odot { vertical-align: 0; }
