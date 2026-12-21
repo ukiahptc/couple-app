@@ -19,8 +19,18 @@ const BUCKET_IDEAS = {
   일상: ['하루 종일 휴대폰 없이 데이트하기', '서로의 어릴 적 동네 걸어 보기', '같이 영화 열 편 정해서 보기', '비 오는 날 우산 하나 쓰고 걷기', '둘만의 플레이리스트 만들기', '서로의 가족과 식사하기', '같이 화분 하나 키우기', '밤새 이야기하기'],
   기념: ['일 주년에 처음 만난 곳 다시 가기', '타임캡슐 편지 써서 일 년 뒤에 열기', '커플 사진첩 한 권 만들기', '200일에 100일의 우리에게 답장 쓰기', '서로에게 깜짝 선물 하기', '매년 같은 자리에서 사진 찍기'],
 };
+// 혼자 이루는 버킷(나, 상대방)을 고를 때 보여 주는 추천
+const BUCKET_IDEAS_SOLO = {
+  신앙: ['성경 일독 혼자 끝내기', '새벽 기도 일주일 이어 가기', '좋아하는 말씀 열 구절 외우기', '기도 노트 한 권 채우기', '신앙 서적 다섯 권 읽기', '교회에서 섬기는 자리 하나 맡기', '하루 금식하며 기도해 보기', '감사 일기 백 일 쓰기', '혼자 조용히 기도원 다녀오기', '전도하고 싶은 한 사람을 위해 매일 기도하기'],
+  배움: ['자격증 하나 따기', '외국어로 자기소개 막힘 없이 하기', '한 달에 책 두 권 읽기 일 년 하기', '악기 하나로 한 곡 끝까지 연주하기', '온라인 강의 하나 끝까지 듣기', '내 이름으로 글 한 편 써서 올리기', '그림이나 사진 배워서 작품 하나 남기기'],
+  건강: ['3개월 동안 주 3회 운동하기', '혼자 5km 쉬지 않고 달리기', '건강 검진 미루지 않고 받기', '한 달 동안 야식 끊기', '아침에 일찍 일어나기 30일', '수영이나 자전거 새로 배우기', '물 하루 여덟 잔 마시기 한 달'],
+  도전: ['혼자 당일치기 여행 다녀오기', '해 본 적 없는 요리 열 가지 만들기', '무대나 사람들 앞에서 발표해 보기', '봉사 활동 스무 시간 채우기', '미뤄 둔 일 하나 끝내기', '하프 마라톤이나 긴 산행 완주하기', '내 손으로 무언가 만들어 선물하기'],
+  일상: ['방 대청소하고 안 쓰는 물건 나누기', '가계부 석 달 꼬박 쓰기', '부모님께 손편지 쓰기', '오래 연락 못 한 친구에게 먼저 연락하기', '휴대폰 사용 시간 하루 한 시간 줄이기', '나만의 아침 루틴 만들기', '저금 목표 금액 채우기'],
+  사랑: ['상대방이 좋아하는 음식 직접 만들어 주기', '상대방 몰래 깜짝 이벤트 준비하기', '상대방에게 손편지 써서 건네기', '상대방을 위해 매일 기도하기 백 일', '상대방의 취미 하나 같이 해 보려고 배우기', '상대방 부모님께 안부 인사 드리기'],
+};
+const bucketCats = () => [...new Set([...BUCKET_CATS, ...Object.keys(BUCKET_IDEAS_SOLO)])];
 
-let bucketRows = [], bucketView = 'todo', bucketCat = '', bucketWho = '';   // bucketWho: '' 전체 | us | me | pt
+let bucketRows = [], bucketView = 'todo', bucketCat = '', bucketWho = 'us';   // bucketWho: us | me | pt
 
 async function renderBucket() {
   if (!bucketOpen()) { location.hash = '#/'; return; }       // 열리기 전에는 주소를 직접 쳐도 들어올 수 없다
@@ -40,12 +50,14 @@ async function renderBucket() {
 const bucketDay = iso => { const d = parseDate(iso); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}`; };
 
 async function drawBucket() {
-  const all = bucketRows, done = all.filter(r => r.done_date), todo = all.filter(r => !r.done_date);
-  const cats = [...new Set([...BUCKET_CATS, ...all.map(r => r.category).filter(Boolean)])].filter(c => all.some(r => r.category === c));
-  if (bucketCat && !cats.includes(bucketCat)) bucketCat = '';
   const names = ownerNames(), hasWho = BUCKET_COLS === BUCKET_COLS_NEW;
-  const list = (bucketView === 'done' ? done.slice().sort((a, b) => (a.done_date < b.done_date ? 1 : -1)) : todo)
-    .filter(r => (!bucketCat || r.category === bucketCat) && (!bucketWho || ownerKey(r.owner_id) === bucketWho));
+  const all = bucketRows, done = all.filter(r => r.done_date);
+  const mine = hasWho ? all.filter(r => ownerKey(r.owner_id) === bucketWho) : all;   // 지금 고른 사람(우리, 나, 상대방)의 것
+  const todo = mine.filter(r => !r.done_date), mdone = mine.filter(r => r.done_date);
+  const cats = [...new Set([...bucketCats(), ...mine.map(r => r.category).filter(Boolean)])].filter(c => mine.some(r => r.category === c));
+  if (bucketCat && !cats.includes(bucketCat)) bucketCat = '';
+  const list = (bucketView === 'done' ? mdone.slice().sort((a, b) => (a.done_date < b.done_date ? 1 : -1)) : todo)
+    .filter(r => !bucketCat || r.category === bucketCat);
   const urls = bucketView === 'done' ? await photoUrls(list.flatMap(r => r.photos || [])).catch(() => ({})) : {};
   if (location.hash !== '#/bucket') return;
   const pct = n => Math.min(100, Math.round(n / BUCKET_GOAL * 100));
@@ -59,21 +71,21 @@ async function drawBucket() {
     </section>
     <div class="bktabs" role="tablist">
       <button type="button" role="tab" data-v="todo" aria-selected="${bucketView === 'todo'}" class="${bucketView === 'todo' ? 'on' : ''}">아직 ${todo.length}</button>
-      <button type="button" role="tab" data-v="done" aria-selected="${bucketView === 'done'}" class="${bucketView === 'done' ? 'on' : ''}">이뤘어요 ${done.length}</button>
+      <button type="button" role="tab" data-v="done" aria-selected="${bucketView === 'done'}" class="${bucketView === 'done' ? 'on' : ''}">이뤘어요 ${mdone.length}</button>
     </div>
-    ${hasWho ? `<div class="fchips bkwho">${['', 'us', 'me', 'pt'].map(k => `<button type="button" class="fchip ${bucketWho === k ? 'on' : ''}" data-who="${k}">${k ? `<i class="odot ${k}"></i>` : ''}${esc(k === '' ? '모두' : k === 'us' ? '우리' : names[k])}</button>`).join('')}</div>` : ''}
+    ${hasWho ? `<div class="fchips bkwho">${['us', 'me', 'pt'].map(k => `<button type="button" class="fchip ${bucketWho === k ? 'on' : ''}" data-who="${k}"><i class="odot ${k}"></i>${esc(k === 'us' ? '우리 같이' : names[k])}</button>`).join('')}</div>` : ''}
     ${cats.length > 1 ? `<div class="fchips">${['', ...cats].map(c => `<button type="button" class="fchip ${bucketCat === c ? 'on' : ''}" data-cat="${esc(c)}">${esc(c || '전체')}</button>`).join('')}</div>` : ''}
-    ${list.length ? list.map(r => `
+    ${list.length ? `<div class="bklist">` + list.map(r => `
       <div class="bkrow ${r.done_date ? 'done' : ''}">
         <button type="button" class="bkcheck" data-check="${r.id}" aria-label="${r.done_date ? '이룬 기록 보기' : '이뤘어요'}">${r.done_date ? '♥' : ''}</button>
         <button type="button" class="bkmain" data-open="${r.id}">
           <b>${esc(r.title)}</b>
-          <small>${hasWho ? `<i class="odot ${ownerKey(r.owner_id)}"></i>${esc(r.owner_id ? names[ownerKey(r.owner_id)] : '우리')}${r.category ? ' · ' : ''}` : ''}${r.category ? `<i class="bkcat">${esc(r.category)}</i>` : ''}${hasWho ? '' : whoTag(r.created_by)}${r.done_date ? ` · ${bucketDay(r.done_date)}에 이룸` : r.due_date ? ` · ${bucketDay(r.due_date)}까지` : ''}</small>
+          <small>${hasWho ? `<i class="odot ${ownerKey(r.owner_id)}"></i>${esc(r.owner_id ? names[ownerKey(r.owner_id)] : '우리')}` : whoTag(r.created_by)}${r.category ? ` · ${esc(r.category)}` : ''}${r.done_date ? ` · ${bucketDay(r.done_date)}에 이룸` : r.due_date ? ` · ${bucketDay(r.due_date)}까지` : ''}</small>
           ${r.done_date && r.done_note ? `<p>${esc(r.done_note)}</p>` : ''}
           ${r.done_date && (r.photos || []).some(p => urls[p]) ? `<span class="bkshots">${r.photos.filter(p => urls[p]).map(p => `<img src="${esc(urls[p])}" alt="">`).join('')}</span>` : ''}
         </button>
-      </div>`).join('')
-      : `<div class="empty"><b>${bucketView === 'done' ? '아직 이룬 것이 없어요' : all.length ? '여기에는 남은 것이 없어요' : '첫 번째 버킷리스트를 적어 보세요'}</b>
+      </div>`).join('') + '</div>'
+      : `<div class="empty"><b>${bucketView === 'done' ? '아직 이룬 것이 없어요' : mine.length ? '여기에는 남은 것이 없어요' : all.length ? '여기에는 아직 적은 것이 없어요' : '첫 번째 버킷리스트를 적어 보세요'}</b>
           <p>${bucketView === 'done' ? '하나를 이루면 동그라미를 눌러 날짜와 소감을 남겨요.' : '오른쪽 위 + 버튼으로 적거나, 아래 추천에서 골라 담을 수 있어요.'}</p></div>`}
     <button class="btn ghost" id="bkIdeas" type="button">추천 아이디어에서 골라 담기</button>`;
   view.querySelectorAll('[data-v]').forEach(b => { b.onclick = () => { bucketView = b.dataset.v; drawBucket(); }; });
@@ -83,24 +95,27 @@ async function drawBucket() {
   view.querySelectorAll('[data-check]').forEach(b => { b.onclick = () => openBucketDone(find(b.dataset.check)); });
   view.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { const r = find(b.dataset.open); r.done_date ? openBucketDone(r) : openBucketSheet(r); }; });
   document.getElementById('bkIdeas').onclick = () => openBucketIdeas();
+  // 줄 사이 점선이 바탕 격자(22px) 줄 위에 놓이도록 목록 시작 위치를 맞춘다
+  const bl = view.querySelector('.bklist');
+  if (bl) { const t = bl.getBoundingClientRect().top + window.scrollY; bl.style.marginTop = (((1 - t) % 22) + 22) % 22 + 'px'; }
 }
 
 // 적기 / 고치기
 function openBucketSheet(r) {
   let cat = r?.category || '';
   const names = ownerNames(), hasWho = BUCKET_COLS === BUCKET_COLS_NEW;
-  let owner = r ? ownerKey(r.owner_id) : (bucketWho || 'us');
+  let owner = r ? ownerKey(r.owner_id) : bucketWho;
   const sh = makeSheet(r ? '버킷리스트 수정' : '버킷리스트 적기', `
     ${hasWho ? '<div class="ownrow" id="bkOwner"></div>' : ''}
     <input name="title" class="titleinput" maxlength="80" placeholder="함께 하고 싶은 일" value="${esc(r?.title || '')}" aria-label="하고 싶은 일" required>
     <div class="fchips insheet" id="bkCats"></div>
-    <input name="newcat" maxlength="12" placeholder="분류 직접 입력 (선택)" aria-label="분류 직접 입력" value="${esc(cat && !BUCKET_CATS.includes(cat) ? cat : '')}">
+    <input name="newcat" maxlength="12" placeholder="분류 직접 입력 (선택)" aria-label="분류 직접 입력" value="${esc(cat && !bucketCats().includes(cat) ? cat : '')}">
     <label class="rowline">언제까지 정하기<input type="checkbox" name="hasDue" class="switch" ${r?.due_date ? 'checked' : ''}></label>
     <div class="rowline" id="bkDue" ${r?.due_date ? '' : 'hidden'}>날짜<span><input type="date" name="due" value="${r?.due_date || toISO(today0())}" aria-label="언제까지"></span></div>`,
     !!r, '이 버킷리스트 삭제');
   const f = sh.form;
   const drawCats = () => {
-    f.querySelector('#bkCats').innerHTML = BUCKET_CATS.map(c => `<button type="button" class="fchip ${cat === c ? 'on' : ''}" data-c="${c}" aria-pressed="${cat === c}">${c}</button>`).join('');
+    f.querySelector('#bkCats').innerHTML = bucketCats().map(c => `<button type="button" class="fchip ${cat === c ? 'on' : ''}" data-c="${c}" aria-pressed="${cat === c}">${c}</button>`).join('');
     f.querySelectorAll('[data-c]').forEach(b => { b.onclick = () => { cat = cat === b.dataset.c ? '' : b.dataset.c; f.newcat.value = ''; drawCats(); }; });
   };
   drawCats();
@@ -122,7 +137,7 @@ function openBucketSheet(r) {
     const { error } = r ? await sb.from('bucket_items').update(row).eq('id', r.id) : await sb.from('bucket_items').insert(row);
     if (error) { btn.disabled = false; sh.msg.textContent = koError(error); return; }
     if (!r) notifyPartner('버킷리스트에 하나 적었어요', row.title, '#/bucket');
-    sh.close(); bucketView = 'todo'; renderBucket();
+    sh.close(); bucketView = 'todo'; if (hasWho) bucketWho = owner; renderBucket();
   };
   if (sh.del) sh.del.onclick = async () => {
     if (!confirm('이 버킷리스트를 삭제할까요?')) return;
@@ -171,21 +186,22 @@ function openBucketIdeas() {
   const el = document.createElement('div');
   el.className = 'sheet';
   const have = () => new Set(bucketRows.map(r => r.title));
-  let added = 0, who = bucketWho || 'us';
+  let added = 0, who = bucketWho;
   const draw = () => {
-    const h = have();
+    const h = have(), solo = who !== 'us' && BUCKET_COLS === BUCKET_COLS_NEW;
+    const ideas = solo ? BUCKET_IDEAS_SOLO : BUCKET_IDEAS;       // 혼자 이룰 것과 둘이 같이 할 것은 추천이 다르다
     el.innerHTML = `
       <div class="sheetbody tall bkideas" role="dialog" aria-modal="true" aria-label="추천 아이디어">
         <div class="sheethead"><button type="button" class="roundbtn" id="bkClose" aria-label="닫기">${icon('close')}</button><b>추천 아이디어</b><span style="width:44px" aria-hidden="true"></span></div>
-        <p class="hint">마음에 드는 것을 누르면 버킷리스트에 담겨요. 담은 뒤에 글을 고칠 수 있어요.</p>
+        <p class="hint">${solo ? `${esc(ownerNames()[who])} 혼자 이뤄 볼 만한 것들이에요.` : '둘이 같이 해 볼 만한 것들이에요.'} 누르면 담기고, 담은 뒤에 글을 고칠 수 있어요.</p>
         ${BUCKET_COLS === BUCKET_COLS_NEW ? `<div class="ownrow">${['us', 'me', 'pt'].map(k => `<button type="button" class="ownchip ${k} ${who === k ? 'on' : ''}" data-w="${k}" aria-pressed="${who === k}">${esc(k === 'us' ? '우리 같이' : ownerNames()[k])}</button>`).join('')}</div>` : ''}
-        ${Object.entries(BUCKET_IDEAS).map(([cat, items]) => `
+        ${Object.entries(ideas).map(([cat, items]) => `
           <h3 class="hmark">${cat}</h3>
           ${items.map(t => `<button type="button" class="bkidea ${h.has(t) ? 'on' : ''}" data-cat="${cat}" data-t="${esc(t)}" ${h.has(t) ? 'disabled' : ''}><span>${esc(t)}</span><em>${h.has(t) ? '담았어요' : '담기'}</em></button>`).join('')}`).join('')}
         <p class="msg" id="bkMsg" role="alert"></p>
       </div>`;
     el.querySelector('#bkClose').onclick = close;
-    el.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { who = b.dataset.w; const y = el.querySelector('.sheetbody').scrollTop; draw(); el.querySelector('.sheetbody').scrollTop = y; }; });
+    el.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { who = b.dataset.w; draw(); el.querySelector('.sheetbody').scrollTop = 0; }; });
     el.querySelectorAll('.bkidea:not(.on)').forEach(b => { b.onclick = async () => {
       b.disabled = true;
       const row = { title: b.dataset.t, category: b.dataset.cat };
@@ -198,7 +214,7 @@ function openBucketIdeas() {
   };
   const close = () => {
     el.remove(); document.body.classList.remove('noscroll');
-    if (added) { notifyPartner(`버킷리스트에 ${added}개를 담았어요`, '추천 아이디어에서 골랐어요', '#/bucket'); bucketView = 'todo'; drawBucket(); }
+    if (added) { notifyPartner(`버킷리스트에 ${added}개를 담았어요`, '추천 아이디어에서 골랐어요', '#/bucket'); bucketView = 'todo'; bucketWho = who; drawBucket(); }
   };
   document.body.appendChild(el); document.body.classList.add('noscroll');
   draw();
